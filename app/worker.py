@@ -178,8 +178,8 @@ def prepare(job):
 
 
 def evaluate(data):
-    key = os.getenv("API_KEY")
-    model = os.getenv("MODEL")
+    key = os.getenv("OPENAI_API_KEY")
+    model = os.getenv("OPENAI_MODEL", "gpt-5.4")
 
     if not key or not model:
         raise Fault("PROVIDER_CONFIGURATION", 503)
@@ -354,10 +354,13 @@ The `retry_recommended` field must be determined based on the correctness verdic
     try:
         with httpx.Client(
             timeout=httpx.Timeout(45, connect=10),
-            trust_env=False,
         ) as client:
             response = client.post(
+<<<<<<< Updated upstream
                 "https://copa.codyssey.kr/v1/chat/completions",
+=======
+                "https://api.openai.com/v1/chat/completions",
+>>>>>>> Stashed changes
                 headers={"Authorization": f"Bearer {key}"},
                 json=payload,
             )
@@ -370,7 +373,18 @@ The `retry_recommended` field must be determined based on the correctness verdic
 
         response.raise_for_status()
 
+<<<<<<< Updated upstream
         output = response_text(response.json())
+=======
+        choice = response.json()["choices"][0]
+
+        if choice.get("finish_reason") != "stop":
+            raise ValueError("incomplete")
+
+        output = choice["message"]["content"]
+        if not isinstance(output, str) or not output.strip():
+            raise ValueError("empty response")
+>>>>>>> Stashed changes
 
         return Evaluation.model_validate_json(output), model
 
@@ -558,6 +572,7 @@ def tick(evaluator=evaluate):
         result = Evaluation.model_validate(result)
 
     except Fault as ex:
+        print(f"AI evaluation failed: {ex.code}", flush=True)
         finish(job, error=ex.code)
 
     except ValidationError:
@@ -570,8 +585,11 @@ def tick(evaluator=evaluate):
 
 
 if __name__ == "__main__":
-    if not os.getenv("API_KEY") or not os.getenv("MODEL"):
-        raise SystemExit("API_KEY와 MODEL을 설정하세요.")
+    if not os.getenv("OPENAI_API_KEY"):
+        raise SystemExit("OPENAI_API_KEY를 설정하세요.")
+
+    model = os.getenv("OPENAI_MODEL", "gpt-5.4")
+    print(f"AI evaluation worker started with {model}", flush=True)
 
     while True:
         try:
